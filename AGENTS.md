@@ -274,7 +274,11 @@ modern（libxposed）通道的三条硬约束，实测得出：
 ## 项目位置（已迁移）
 
 - 所有项目已按规则九迁至 `/sdcard/Download/DSH-Go/`，`/root/workspace` 不再存放项目目录。
-- OurPlay VIP（Xposed 模块，包名 com.yg.ourplayvip）项目位置：`/sdcard/Download/DSH-Go/OurPlayVIP/工程源码/`。其 `build.sh` 的 `BASE` 已同步改为该路径。构建：`sh /sdcard/Download/DSH-Go/OurPlayVIP/工程源码/build.sh`。
+- **隐藏前缀【强制】**：`/sdcard/Download/DSH-Go/` 下的顶层项目目录一律以 `.` 开头（如 `.OurPlayVIP`、`.遥控精灵`），每个目录内放 `.nomedia`。目的：MediaStore 不扫描、相册不收录、文件管理器默认不显示，降低误删。新建项目同样按 `.名称` 建目录，别用原名。
+- 路径解析统一走 `/root/workspace/tools/paths.sh`：`PROJ_ROOT/PROJ_SRC/PROJ_OUT/PROJ_DOC/PROJ_DATA` 会自动优先匹配 `.名称`，存在隐藏版就用隐藏版，退回原名也兼容；**禁止在任何 build.sh 里写死 `/sdcard/Download/DSH-Go/<名>`**。
+- 环境变量 `DSH_GO_ROOT` 默认保持 `/sdcard/Download/DSH-Go`（工作区锚点不动，只隐藏其子项）。
+- 一键还原（去掉所有隐藏前缀并删除 `.nomedia`）：`sh /root/workspace/tools/dshgo-unhide.sh`；改名映射表在 `/root/workspace/tools/dshgo-hide-map.txt`。
+- OurPlay VIP（Xposed 模块，包名 com.yg.ourplayvip）项目位置：`/sdcard/Download/DSH-Go/.OurPlayVIP/工程源码/`，`BASE` 由 `PROJ_SRC` 取，不再硬编码。构建：`sh /sdcard/Download/DSH-Go/.OurPlayVIP/工程源码/build.sh`。
 - **文件存放分类标准【强制】**：
   - **工具/服务类**（长期使用、运行中依赖、带自身数据）：留在 `/root/workspace` 或系统路径，如 `tools/`、`model-gateway`（OpenAI 兼容模型网关服务，含 gateway.db 账号数据）。
   - **项目类**（做完可删、一次性交付、逆向/构建产物）：强制放 `/sdcard/Download/DSH-Go/<应用名>/`，交付后即可清理，不留 workspace。
@@ -300,6 +304,15 @@ modern（libxposed）通道的三条硬约束，实测得出：
 - 项目产物目录里的所有 APK（清理指令时全部删除，不保留任何版本）
 - `/root/workspace/DSH-Go-*`、`/root/workspace/test*`、`/root/workspace/tmp*`、`/root/workspace/*.project` 等项目目录（执行“清理项目”时连同文件夹本身彻底删除）
 - 项目目录内所有 `*.bak`、`*.bak-*`、`*~`、`#*#`、`*.tmp`、`*.log`、`*.lock` 等备份/临时文件
+- **空壳会话目录**：`/root/.dsh/sessions/<工作区>/session-*` 里**除 `session.lock` 外没有任何文件**的目录（没有 `session.v4.jsonl.zstd` 正文，等于零记录残壳）。判据用 `find "$d" -maxdepth 1 -type f ! -name session.lock -print -quit`，输出为空才算空壳；有正文文件的会话一律不删，不论它在列表里显不显示。
+- **空壳会话缓存**：`/root/.dsh/storages/session_projcache/sessions/<id>.json` 内容为 `{"version":7}`（没有 `record` 字段）的条目；以及对应会话目录已被删除后剩下的孤儿缓存。
+
+空壳会话清理规则（残留会让对话列表变慢、点开会话报加载失败）：
+
+- 随时可只读探测数量：`ls ~/.dsh/sessions/--root-workspace-- | wc -l` 对比有正文的目录数，差值就是残壳。用户报「列表卡」「会话打不开」时先查这一项。
+- 删前先核对三处引用，命中即先说明等指令，不自动删：`storages/workspace.json` 的 `pinnedSessionIds` / `archivedSessionIds`、`storages/schedule.json` 里的会话 id、以及当前会话自身（`$DSH_SESSION_ID`，永不自删）。
+- 会话目录与其 projcache 条目成对删除，只删一半会让列表和实际数据错位。
+- 禁止对 `~/.dsh` 做全盘递归扫描来找残壳，只在 `sessions/<工作区>/` 单层遍历，用上面的 `-maxdepth 1` 判据。
 
 永不自动删（保护清单，命中即先说明再等指令）：
 
